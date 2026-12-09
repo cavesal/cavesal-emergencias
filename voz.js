@@ -169,7 +169,7 @@
       omitir: /\b(not applicable|skip|omit)\b/, repetir: /\b(repeat|again|say again)\b/, atras: /\b(back|previous|go back)\b/,
       reanudar: /\b(continue|resume|carry on|go on)\b/, pausa: /\b(pause|wait|hold on)\b/, tiempo: /\b(time|clock|how long|minutes)\b/,
       terminar: /\b(close|end|finish|terminate) (the )?code\b/, si: /\b(yes|yeah|yep|affirmative|correct|stopped)\b/, noEn: /\b(no|not)\b/,
-      no: /\b(no|nope|negative|persists|still bleeding)\b/, cumplido: /\b(done|complete|completed|ok|okay|ready|confirmed|next|check)\b/
+      no: /\b(no|nope|negative|persists|still bleeding)\b/, cumplido: /\b(done|don(?!['’])|dun|dunn|down|dawn|dumb|dan|doing|complete|completed|finished|ok|okay|ready|confirmed|next|check|checked)\b/
     }
   };
   function comando(alts) {
