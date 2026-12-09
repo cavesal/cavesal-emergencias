@@ -27,6 +27,24 @@
   function tieneLicenciaFull() {
     try { return !!localStorage.getItem(LICENSE_KEY); } catch (e) { return false; }
   }
+
+  /* ---------------- aviso legal: mismo problema de "top layer", detectado 2026-10-23 ----------------
+   * El overlay de Aviso Legal (#cavesal-legal-overlay, ver bloque "FIN GATE DE LICENCIA" más arriba)
+   * es también un overlay por CSS, con el mismo punto débil: el <dialog> de entrada() se abre con
+   * showModal() y renderiza por encima de él igual que hacía con el gate de licencia. Antes de este
+   * fix, alguien con la versión completa ya activada (licencia OK) pero que todavía no había aceptado
+   * el aviso legal (primera visita) podía terminar viendo/usando el modo voz por encima del aviso,
+   * sin haberlo aceptado — vía el link directo full/#emergencia desde la página principal, o
+   * recargando con ese hash en la URL. yaAcepto() vive en su propio IIFE (no es accesible desde acá),
+   * así que se reimplementa acá la misma lectura de localStorage en vez de acoplar los dos scripts. */
+  function legalAceptado() {
+    try {
+      var raw = localStorage.getItem('cavesal_legal_accept');
+      if (!raw) return false;
+      var data = JSON.parse(raw);
+      return !!(data && data.version === '1.1');
+    } catch (e) { return false; }
+  }
   var dlgBloqueo;
   function mostrarBloqueoFull() {
     if (!dlgBloqueo) {
@@ -61,12 +79,30 @@
   function hora(d) { return d.toLocaleTimeString("es-PY", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
   function elapsed() { return S ? Date.now() - S.t0 - S.pausedMs - (S.pausedAt ? Date.now() - S.pausedAt : 0) : 0; }
 
+  /* ---------------- idioma del modo voz (ES · PT · EN) ----------------
+   * Sigue el selector de idioma de la app (i18n.js). Los pasos se escriben en español en voz-data.js
+   * y se dictan traducidos con el mismo diccionario de la interfaz; el contenido clínico no cambia. */
+  var IDIOMAS = {
+    es: { voz: /^es[-_](PY|AR|UY|419|MX|US)/i, base: /^es/i, def: "es-ES", rec: ["es-PY", "es-ES"],
+      unidades: [[/-/g, " a "], [/mL\/h/g, "mililitros por hora"], [/mL/g, "mililitros"], [/kg/g, "kilos"]],
+      escucha: "Escuchando: «cumplido», «repetir», «atrás», «sí», «no»" },
+    pt: { voz: /^pt[-_]BR/i, base: /^pt/i, def: "pt-BR", rec: ["pt-BR", "pt-PT"],
+      unidades: [[/-/g, " a "], [/mL\/h/g, "mililitros por hora"], [/mL/g, "mililitros"], [/kg/g, "quilos"]],
+      escucha: "Ouvindo: «cumprido», «repetir», «voltar», «sim», «não»" },
+    en: { voz: /^en[-_]US/i, base: /^en/i, def: "en-US", rec: ["en-US", "en-GB"],
+      unidades: [[/-/g, " to "], [/mL\/h/g, "milliliters per hour"], [/mL/g, "milliliters"], [/kg/g, "kilograms"]],
+      escucha: "Listening: «done», «repeat», «back», «yes», «no»" }
+  };
+  function idioma() { var l = window.CVS_I18N && window.CVS_I18N.idioma && window.CVS_I18N.idioma(); return IDIOMAS[l] ? l : "es"; }
+  function I() { return IDIOMAS[idioma()]; }
+  function T(s) { return window.CVS_I18N && window.CVS_I18N.t ? window.CVS_I18N.t(s) : s; }
+
   /* ---------------- voz: síntesis ---------------- */
-  var vozEs = null;
+  var vozEs = null; // voz elegida para el idioma actual (se mantiene el nombre original)
   function elegirVoz() {
     if (!synth) return;
-    var vs = synth.getVoices();
-    vozEs = vs.filter(function (v) { return /^es[-_](PY|AR|UY|419|MX|US)/i.test(v.lang); })[0] || vs.filter(function (v) { return /^es/i.test(v.lang); })[0] || null;
+    var vs = synth.getVoices(), cfg = I();
+    vozEs = vs.filter(function (v) { return cfg.voz.test(v.lang); })[0] || vs.filter(function (v) { return cfg.base.test(v.lang); })[0] || null;
   }
   if (synth) { elegirVoz(); synth.onvoiceschanged = elegirVoz; }
 
@@ -74,8 +110,8 @@
     if (!S || !S.sonido || !synth) { if (cb) cb(); return; }
     escucharPausa();
     synth.cancel();
-    var u = new SpeechSynthesisUtterance(texto);
-    u.lang = vozEs ? vozEs.lang : "es-ES";
+    var u = new SpeechSynthesisUtterance(texto && texto.__final ? texto.t : T(texto));
+    u.lang = vozEs ? vozEs.lang : I().def;
     if (vozEs) u.voice = vozEs;
     u.rate = 1.0;
     S.hablando = true;
@@ -85,7 +121,7 @@
   }
 
   /* ---------------- voz: reconocimiento ---------------- */
-  var rec = null, recOn = false, recLang = "es-PY";
+  var rec = null, recOn = false, recLang = IDIOMAS[idioma()].rec[0];
   function crearRec() {
     if (!SR) return null;
     var r = new SR();
@@ -99,7 +135,8 @@
       }
     };
     r.onerror = function (e) {
-      if (e.error === "language-not-supported" && recLang !== "es-ES") { recLang = "es-ES"; rec = crearRec(); return; }
+      var alt = I().rec[1];
+      if (e.error === "language-not-supported" && recLang !== alt) { recLang = alt; rec = crearRec(); return; }
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { S && (S.micro = false); estadoMic("Micrófono bloqueado: usá los botones"); }
     };
     r.onend = function () { recOn = false; if (S && S.micro && !S.hablando && !S.fin) setTimeout(escucharReanudar, 250); };
@@ -110,34 +147,62 @@
     if (!S || !S.micro || S.hablando || S.fin || recOn) return;
     if (!rec) rec = crearRec();
     if (!rec) return;
-    try { rec.start(); recOn = true; estadoMic("Escuchando: «cumplido», «repetir», «atrás», «sí», «no»"); } catch (e) {}
+    try { rec.start(); recOn = true; estadoMic(I().escucha); } catch (e) {}
   }
   function estadoMic(t) { if (els.mic) els.mic.textContent = t; }
 
+  /* Palabras que reconoce el modo voz, por idioma (texto ya normalizado: minúsculas y sin tildes). */
+  var CMD = {
+    es: {
+      omitir: /\b(no aplica|omitir|saltar)\b/, repetir: /\b(repet|repeti|repita|repite|otra vez)/, atras: /\b(atras|anterior|volver)\b/,
+      reanudar: /\b(continu|reanud|seguir|sigue|seguimos)/, pausa: /\b(pausa|pausar|espera)\b/, tiempo: /\b(tiempo|reloj|cuanto va|minutos)\b/,
+      terminar: /\b(cerrar|finalizar|terminar) (el )?codigo\b/, si: /\b(si|afirmativo|correcto|cedio)\b/, noEn: /\bno\b/,
+      no: /\b(no|negativo|persiste|sigue sangrando)\b/, cumplido: /\b(cumplido|cumplida|listo|lista|ok|okey|okay|hecho|hecha|confirmado|siguiente)\b/
+    },
+    pt: {
+      omitir: /\b(nao se aplica|nao aplica|omitir|pular)\b/, repetir: /\b(repet|repita|repete|de novo|outra vez|novamente)/, atras: /\b(voltar|volta|anterior|atras)\b/,
+      reanudar: /\b(continu|retom|seguir|segue|prosseguir)/, pausa: /\b(pausa|pausar|espera|aguarde)\b/, tiempo: /\b(tempo|relogio|quanto tempo|minutos)\b/,
+      terminar: /\b(fechar|finalizar|encerrar|terminar) (o )?codigo\b/, si: /\b(sim|afirmativo|correto|cedeu)\b/, noEn: /\bnao\b/,
+      no: /\b(nao|negativo|persiste|continua sangrando)\b/, cumplido: /\b(cumprido|cumprida|feito|feita|pronto|pronta|ok|okay|confirmado|proximo|seguinte)\b/
+    },
+    en: {
+      omitir: /\b(not applicable|skip|omit)\b/, repetir: /\b(repeat|again|say again)\b/, atras: /\b(back|previous|go back)\b/,
+      reanudar: /\b(continue|resume|carry on|go on)\b/, pausa: /\b(pause|wait|hold on)\b/, tiempo: /\b(time|clock|how long|minutes)\b/,
+      terminar: /\b(close|end|finish|terminate) (the )?code\b/, si: /\b(yes|yeah|yep|affirmative|correct|stopped)\b/, noEn: /\b(no|not)\b/,
+      no: /\b(no|nope|negative|persists|still bleeding)\b/, cumplido: /\b(done|complete|completed|ok|okay|ready|confirmed|next|check)\b/
+    }
+  };
   function comando(alts) {
     if (!S || S.fin) return;
     var t = alts.map(norm).join(" | ");
-    if (els.oido) els.oido.textContent = "Oído: «" + alts[0].trim() + "»";
-    var paso = pasoActual();
+    if (els.oido) els.oido.textContent = T("Oído:") + " «" + alts[0].trim() + "»";
+    var paso = pasoActual(), c = CMD[idioma()];
     var m = function (re) { return re.test(t); };
-    if (m(/\b(no aplica|omitir|saltar)\b/)) return accion("omitir");
-    if (m(/\b(repet|repeti|repita|repite|otra vez)/)) return accion("repetir");
-    if (m(/\b(atras|anterior|volver)\b/)) return accion("atras");
-    if (S.pausedAt) { if (m(/\b(continu|reanud|seguir|sigue|seguimos)/)) return accion("reanudar"); }
-    else if (m(/\b(pausa|pausar|espera)\b/)) return accion("pausa");
-    if (m(/\b(tiempo|reloj|cuanto va|minutos)\b/)) return accion("tiempo");
-    if (m(/\b(cerrar|finalizar|terminar) (el )?codigo\b/)) return accion("terminar");
+    if (m(c.omitir)) return accion("omitir");
+    if (m(c.repetir)) return accion("repetir");
+    if (m(c.atras)) return accion("atras");
+    if (S.pausedAt) { if (m(c.reanudar)) return accion("reanudar"); }
+    else if (m(c.pausa)) return accion("pausa");
+    if (m(c.tiempo)) return accion("tiempo");
+    if (m(c.terminar)) return accion("terminar");
     if (paso && paso.op) {
       for (var oi = 0; oi < paso.op.length; oi++) if (new RegExp(paso.op[oi].k).test(t)) return elegir(paso.op[oi].id);
       return;
     }
     if (paso && paso.q) {
-      if (m(/\b(si|afirmativo|correcto|cedio)\b/) && !m(/\bno\b/)) return accion("si");
-      if (m(/\b(no|negativo|persiste|sigue sangrando)\b/)) return accion("no");
+      if (m(c.si) && !m(c.noEn)) return accion("si");
+      if (m(c.no)) return accion("no");
       return;
     }
-    if (m(/\b(cumplido|cumplida|listo|lista|ok|okey|okay|hecho|hecha|confirmado|siguiente)\b/)) return accion("cumplido");
+    if (m(c.cumplido)) return accion("cumplido");
   }
+
+  /* Cambio de idioma durante un código: nueva voz y nuevo reconocimiento, sin perder el paso ni el registro. */
+  window.addEventListener("cvs:idioma", function () {
+    elegirVoz();
+    escucharPausa(); rec = null; recLang = I().rec[0];
+    if (S && !S.fin) { pintar(); escucharReanudar(); }
+  });
 
   /* ---------------- motor ---------------- */
   function pasoActual() { return S ? S.proto.pasos[S.idx] : null; }
@@ -154,10 +219,10 @@
   }
   function dictar() {
     var p = pasoActual(); if (!p) return;
-    var txt = p.v || p.t;
+    var txt = T(p.v || p.t);
     var c = calcTexto(p);
-    if (c) txt += " " + c.replace(/-/g, " a ").replace(/mL\/h/g, "mililitros por hora").replace(/mL/g, "mililitros").replace(/kg/g, "kilos") + ".";
-    decir(txt);
+    if (c) { c = T(c); I().unidades.forEach(function (u) { c = c.replace(u[0], u[1]); }); txt += " " + c + "."; }
+    decir({ __final: true, t: txt });
   }
   function siguienteDe(p) {
     if (p.fin) return -1;
@@ -190,7 +255,7 @@
     switch (a) {
       case "cumplido":
         if (p.q) { decir("Responda sí o no."); return; }
-        if (p.op) { decir("Elija una opción: " + p.op.map(function (o) { return o.l; }).join(", ") + "."); return; }
+        if (p.op) { decir({ __final: true, t: T("Elija una opción:") + " " + p.op.map(function (o) { return T(o.l); }).join(", ") + "." }); return; }
         if (p.input) leerSignos();
         log("cumplido", p.t + (calcTexto(p) ? " (" + calcTexto(p) + ")" : ""));
         if (p.timer) iniciarTimer(p.timer, p.id);
@@ -282,7 +347,7 @@
     if (msgs.length) {
       alertaVisual(msgs);
       // el aviso se dice y luego se vuelve a dictar el paso en curso
-      decir("Atención. " + msgs.join(" ") + " Paso en curso: " + (pasoActual().v || pasoActual().t));
+      decir({ __final: true, t: T("Atención.") + " " + msgs.map(T).join(" ") + " " + T("Paso en curso:") + " " + T(pasoActual().v || pasoActual().t) });
     }
     pintarTimers(e);
   }
@@ -302,7 +367,7 @@
     var fase = S.proto.camino.filter(function (c) { return c.id === p.fase; })[0];
     els.fase.textContent = fase ? fase.nombre + (fase.tramo ? " · " + fase.tramo : "") : "";
     els.paso.textContent = p.t;
-    els.ref.textContent = p.ref ? "Fuente: " + p.ref : "";
+    els.ref.textContent = p.ref ? T("Fuente:") + " " + T(p.ref) : "";
     els.inputs.hidden = !p.input;
     var c = calcTexto(p); els.calc.textContent = c; els.calc.hidden = !c;
     els.ops.hidden = !p.op;
@@ -375,8 +440,8 @@
     els.resTxt.textContent = resumenTexto();
     els.reloj.textContent = mmss(elapsed());
     if (S.sonido && synth) {
-      var u = new SpeechSynthesisUtterance("Código cerrado. Duración " + Math.floor(elapsed() / 60000) + " minutos. El registro está en pantalla.");
-      u.lang = vozEs ? vozEs.lang : "es-ES"; if (vozEs) u.voice = vozEs; synth.speak(u);
+      var u = new SpeechSynthesisUtterance(T("Código cerrado. Duración " + Math.floor(elapsed() / 60000) + " minutos. El registro está en pantalla."));
+      u.lang = vozEs ? vozEs.lang : I().def; if (vozEs) u.voice = vozEs; synth.speak(u);
     }
   }
 
@@ -529,6 +594,7 @@
 
   var dlg;
   function entrada(modo) {
+    if (!legalAceptado()) return; // el overlay de Aviso Legal ya está tapando la pantalla — no abrir el diálogo de voz por encima
     if (!tieneLicenciaFull()) { mostrarBloqueoFull(); return; }
     if (!dlg) {
       dlg = h("dialog", { id: "voz-entrada", class: "voz-entrada", "aria-labelledby": "ve-title" });
@@ -596,3 +662,4 @@
     if (/[#&?]desde-cero/.test(location.hash + location.search)) entrada("cero");
   });
 })();
+

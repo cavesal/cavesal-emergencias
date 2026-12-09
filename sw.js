@@ -1,5 +1,5 @@
 /* CaVeSal® Emergencias — service worker. Subir VERSION en cada publicación. */
-const VERSION = "cavesal-emerg-v62";
+const VERSION = "cavesal-emerg-v63";
 const PRECACHE = [
   "./",
   "./academy-data.js",
@@ -49,7 +49,10 @@ const PRECACHE = [
   "./simulador.html",
   "./styles.css",
   "./voz-data.js",
-  "./voz.js"
+  "./voz.js",
+  "./i18n.js",
+  "./i18n-pt.js",
+  "./i18n-en.js"
 ];
 
 self.addEventListener("install", e => {

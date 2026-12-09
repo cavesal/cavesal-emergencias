@@ -105,7 +105,7 @@ window.VOZ_PROTOCOLOS = {
       { id: "h1", fase: "antihta", op: [
           { id: "nif", l: "Nifedipino VO", k: "nifedipin|nifedipina", dest: "hn" },
           { id: "lab", l: "Labetalol IV", k: "labetalol", dest: "hl" },
-          { id: "hid", l: "Hidralazina IV", k: "hidralazin", dest: "hh" }
+          { id: "hid", l: "Hidralazina IV", k: "hidralazin|hydralazin", dest: "hh" }
         ], t: "Antihipertensivo: elegir fármaco.", v: "Antihipertensivo. Elegir fármaco: nifedipino, labetalol o hidralazina.", ref: "Guías THAE fichas 3 y 8" },
       { id: "hn", fase: "antihta", t: "Nifedipino 10 mg VO, tragado con agua (NO sublingual). Reevaluar a los 20 min: 20 mg; a los 20 min: 20 mg. Máximo 180 mg/día.", v: "Nifedipino diez miligramos por boca, tragado con agua, no sublingual. Reevaluar a los veinte minutos.", timer: { min: 20, msg: "Veinte minutos desde el nifedipino. Tomar la presión; si no hay control, siguiente dosis." }, next: "h2", ref: "Guías THAE ficha 8" },
       { id: "hl", fase: "antihta", t: "Labetalol 20 mg IV. Reevaluar a los 10 min: 40 mg; luego 80 mg c/10 min. Máximo 300 mg/día.", v: "Labetalol veinte miligramos endovenoso. Reevaluar a los diez minutos.", timer: { min: 10, msg: "Diez minutos desde el labetalol. Tomar la presión; si no hay control, siguiente dosis." }, next: "h2", ref: "Guías THAE ficha 8" },
@@ -148,9 +148,9 @@ window.VOZ_PROTOCOLOS = {
       { id: "u1", fase: "suministre", t: "Oxígeno con FiO₂ ≥50 %.", v: "Oxígeno con fracción inspirada de cincuenta por ciento o más.", ref: "Bundle Sepsis 4-5-3" },
       { id: "u2", fase: "suministre", t: "Cristaloides: bolo de 20-30 mL/kg, luego mantenimiento 1-2 mL/kg/h.", v: "Cristaloides: bolo de veinte a treinta mililitros por kilo, luego mantenimiento uno a dos mililitros por kilo por hora.", calc: "bolo_sepsis", ref: "Bundle Sepsis 4-5-3" },
       { id: "u3", fase: "suministre", op: [
-          { id: "uri", l: "Urinario", k: "urinari|orina|pielo", dest: "ab_uri" },
-          { id: "resp", l: "Respiratorio", k: "respirator|pulmon|neumon", dest: "ab_resp" },
-          { id: "puer", l: "Puerperal", k: "puerper|utero|endometr|pelvic", dest: "ab_puer" }
+          { id: "uri", l: "Urinario", k: "urinari|orina|pielo|urinar|urine|pyelo", dest: "ab_uri" },
+          { id: "resp", l: "Respiratorio", k: "respirator|pulmon|neumon|pneumon|lung", dest: "ab_resp" },
+          { id: "puer", l: "Puerperal", k: "puerper|utero|endometr|pelvic|uter", dest: "ab_puer" }
         ], t: "Antibióticos de amplio espectro en la 1.ª hora. Elegir el foco.", v: "Antibióticos de amplio espectro en la primera hora. Elegir el foco: urinario, respiratorio o puerperal.", ref: "Guías Código Amarillo — Sepsis ficha 4" },
       { id: "ab_uri", fase: "suministre", t: "Foco urinario: piperacilina-tazobactam 4,5 g c/8 h o gentamicina 3-5 mg/kg c/24 h.", v: "Foco urinario: piperacilina tazobactam cuatro coma cinco gramos cada ocho horas, o gentamicina tres a cinco miligramos por kilo cada veinticuatro horas.", next: "u4", ref: "Guías Código Amarillo — Sepsis ficha 4" },
       { id: "ab_resp", fase: "suministre", t: "Foco respiratorio: ampicilina-sulbactam 3 g c/6 h + claritromicina 500 mg c/12 h (+ oseltamivir si hay riesgo de influenza).", v: "Foco respiratorio: ampicilina sulbactam tres gramos cada seis horas más claritromicina quinientos miligramos cada doce horas. Oseltamivir si hay riesgo de influenza.", next: "u4", ref: "Guías Código Amarillo — Sepsis ficha 4" },
