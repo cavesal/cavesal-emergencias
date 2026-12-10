@@ -1,5 +1,5 @@
 /* CaVeSal® Emergencias — service worker. Subir VERSION en cada publicación. */
-const VERSION = "cavesal-emerg-v67";
+const VERSION = "cavesal-emerg-v68";
 const PRECACHE = [
   "./",
   "./academy-data.js",
